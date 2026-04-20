@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI + IDE ：Vibe Coding 优化工作流</title>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Nunito:wght@300;400;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* ===========================================
+           1. CSS CUSTOM PROPERTIES (STYLE C)
+           =========================================== */
+        :root {
+            --bg-primary: #ffffff;
+            --text-primary: #000000;
+            --text-secondary: #666666;
+            --accent: #ff3300; /* Swiss Red */
+            --font-display: 'Archivo', sans-serif;
+            --font-body: 'Nunito', sans-serif;
+
+            /* Viewport-relative scaling */
+            --title-size: clamp(2.5rem, 8vw, 5rem);
+            --h2-size: clamp(1.5rem, 4vw, 3rem);
+            --body-size: clamp(0.875rem, 1.5vw, 1.25rem);
+            --slide-padding: clamp(1.5rem, 6vw, 5rem);
+            --content-gap: clamp(1rem, 3vw, 3rem);
+
+            /* Animations */
+            --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+            --duration: 0.8s;
+        }
+
+        /* ===========================================
+           2. VIEWPORT FITTING (MANDATORY)
+           =========================================== */
+        html, body {
+            height: 100%;
+            overflow-x: hidden;
+            background: var(--bg-primary);
+        }
+        html {
+            scroll-snap-type: y mandatory;
+            scroll-behavior: smooth;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        .slide {
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            scroll-snap-align: start;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            padding: var(--slide-padding);
+        }
+
+        .slide-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            max-height: 100%;
+            position: relative;
+        }
+
+        /* ===========================================
+           3. SWISS MODERN AESTHETICS
+           =========================================== */
+        .slide { border-bottom: 1px solid #eee; }
+        
+        /* Grid Lines Decor */
+        .slide::before {
+            content: '';
+            position: absolute;
+            top: 0; left: var(--slide-padding);
+            width: 1px; height: 100%;
+            background: rgba(0,0,0,0.05);
+            z-index: 0;
+        }
+
+        .header {
+            position: absolute;
+            top: var(--slide-padding);
+            left: var(--slide-padding);
+            right: var(--slide-padding);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2px solid var(--text-primary);
+            padding-bottom: 1rem;
+            z-index: 10;
+        }
+
+        .header span {
+            font-family: var(--font-display);
+            text-transform: uppercase;
+            font-size: 0.875rem;
+            letter-spacing: 2px;
+        }
+
+        .slide-number {
+            font-family: var(--font-display);
+            font-size: 5vw;
+            color: var(--text-primary);
+            opacity: 0.05;
+            position: absolute;
+            bottom: var(--slide-padding);
+            right: var(--slide-padding);
+            pointer-events: none;
+        }
+
+        h1, h2 {
+            font-family: var(--font-display);
+            line-height: 0.9;
+            letter-spacing: -2px;
+            margin-bottom: var(--content-gap);
+        }
+
+        .red-dot {
+            width: clamp(1rem, 3vw, 2.5rem);
+            height: clamp(1rem, 3vw, 2.5rem);
+            background: var(--accent);
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 1.5rem;
+        }
+
+        .bullet-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .bullet-list li {
+            font-family: var(--font-body);
+            font-size: var(--body-size);
+            display: flex;
+            align-items: flex-start;
+            border-left: 2px solid var(--accent);
+            padding-left: 1.5rem;
+            max-width: 800px;
+        }
+
+        /* Specific layouts */
+        .split-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: var(--content-gap);
+            align-items: center;
+        }
+
+        @media (max-width: 768px) {
+            .split-layout { grid-template-columns: 1fr; }
+        }
+
+        .stat-box {
+            background: #f9f9f9;
+            padding: 2rem;
+            border-top: 10px solid var(--text-primary);
+        }
+
+        .stat-value {
+            font-family: var(--font-display);
+            font-size: 4rem;
+            color: var(--accent);
+        }
+
+        /* Animations */
+        .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: opacity var(--duration) var(--ease-out-expo), transform var(--duration) var(--ease-out-expo);
+        }
+
+        .slide.active .reveal {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .reveal-stagger:nth-child(2) { transition-delay: 0.1s; }
+        .reveal-stagger:nth-child(3) { transition-delay: 0.2s; }
+        .reveal-stagger:nth-child(4) { transition-delay: 0.3s; }
+
+        /* ===========================================
+           4. EDITING UI
+           =========================================== */
+        .edit-hotzone {
+            position: fixed; top: 0; left: 0;
+            width: 80px; height: 80px;
+            z-index: 10000;
+            cursor: pointer;
+        }
+        .edit-toggle {
+            position: fixed; top: 20px; left: 20px;
+            width: 44px; height: 44px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.3s;
+            z-index: 10001;
+            box-shadow: 0 4px 12px rgba(255,51,0,0.3);
+        }
+        .edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+        [contenteditable]:focus { outline: 2px solid var(--accent); background: rgba(255,51,0,0.05); }
+
+        /* Progress Bar */
+        .progress {
+            position: fixed; top: 0; left: 0;
+            height: 3px; background: var(--accent);
+            width: 0%; z-index: 10002;
+            transition: width 0.3s;
+        }
+
+        .slide-image {
+            max-width: 100%;
+            max-height: 50vh;
+            border: 1px solid #eee;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            border-radius: 4px;
+            object-fit: contain;
+            transition: transform 0.3s;
+        }
+
+        /* Lightbox Overlay */
+        .lightbox-overlay {
+            position: fixed; top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: rgba(255, 255, 255, 0.98);
+            z-index: 20000;
+            display: none;
+            align-items: center; justify-content: center;
+            cursor: zoom-out;
+            opacity: 0; transition: opacity 0.3s;
+        }
+        .lightbox-overlay.active { display: flex; opacity: 1; }
+        .lightbox-overlay img {
+            max-width: 90vw; max-height: 90vh;
+            box-shadow: 0 30px 100px rgba(0,0,0,0.15);
+            border: 1px solid #eee;
+        }
+        .img-container { position: relative; cursor: zoom-in; display: inline-block; width: 100%; }
+        .zoom-hint {
+            position: absolute; bottom: 10px; right: 10px;
+            background: var(--accent); color: white;
+            font-size: 0.75rem; padding: 4px 10px;
+            border-radius: 4px; opacity: 0; 
+            transition: opacity 0.3s; pointer-events: none;
+            font-family: var(--font-body);
+        }
+        .img-container:hover .zoom-hint { opacity: 1; }
+        .img-container:hover .slide-image { transform: translateY(-5px); }
+    </style>
+</head>
+<body>
+
+    <div class="progress"></div>
+    <div class="edit-hotzone"></div>
+    <button class="edit-toggle" id="editToggle" title="编辑模式 (E)">
+        <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+    </button>
+
+    <!-- Slide 1: Title -->
+    <section class="slide title-slide" id="slide-1">
+        <div class="header">
+            <span>UX TEAM SHARE / VIBE CODING</span>
+            <span>2026.04</span>
+        </div>
+        <div class="slide-content">
+            <div class="title-block">
+                <div class="red-dot"></div>
+                <h1 class="reveal" contenteditable="true" style="font-size: calc(var(--title-size) + 10px);">AI+IDE<br>Vibe Coding<br>优化工作流</h1>
+            </div>
+            <p class="reveal reveal-stagger" contenteditable="true" style="margin-top: 2rem; font-size: 1.5rem; border-left: 2px solid #000; padding-left: 2rem;">
+                通过 AI 让设计师具备工程能力<br>以 Icon Unicode 自动化工具为例
+            </p>
+            <p class="reveal reveal-stagger" contenteditable="true" style="margin-top: 1rem; font-size: 1.1rem; opacity: 0.6; font-family: var(--font-body); border-left: 2px solid #000; padding-left: 2rem;">
+                分享人：马王熙子（Jade）
+            </p>
+        </div>
+        <div class="slide-number">01</div>
+    </section>
+
+    <!-- Slide 2: Context -->
+    <section class="slide" id="slide-2">
+        <div class="header"><span>BACKGROUND</span><span>ICON ASSETS</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">1. 问题背景</h2>
+            <ul class="bullet-list">
+                <li class="reveal reveal-stagger" contenteditable="true">Icon Unicode 需要手动维护，极其繁琐</li>
+                <li class="reveal reveal-stagger" contenteditable="true">多文件夹并行，Unicode 冲突难以避免</li>
+                <li class="reveal reveal-stagger" contenteditable="true">排查成本高，一旦出错会导致全项目图标错乱</li>
+            </ul>
+        </div>
+        <div class="slide-number">02</div>
+    </section>
+
+    <!-- Slide 3: Pain Points -->
+    <section class="slide" id="slide-3">
+        <div class="header"><span>PAIN POINTS</span><span>CURRENT STATE</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">2. 现有方案的问题</h2>
+            <div class="split-layout">
+                <div class="stat-box reveal">
+                    <p contenteditable="true">人工效率</p>
+                    <div class="stat-value" contenteditable="true" style="font-size: 2.2rem;">LOW EFFICIENCY</div>
+                </div>
+                <ul class="bullet-list">
+                    <li class="reveal reveal-stagger" contenteditable="true">Excel 手动登记：管理逻辑极其复杂</li>
+                    <li class="reveal reveal-stagger" contenteditable="true">工程依赖：需要技术介入，沟通成本高</li>
+                    <li class="reveal reveal-stagger" contenteditable="true">不可控性：全凭个人仔细，无系统化防错</li>
+                </ul>
+            </div>
+        </div>
+        <div class="slide-number">03</div>
+    </section>
+
+    <!-- Slide 4: Strategy -->
+    <section class="slide" id="slide-4">
+        <div class="header"><span>STRATEGY</span><span>VIBE CODING</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">3. 解决思路</h2>
+            <p class="reveal" contenteditable="true" style="font-size: 2.5rem; font-weight: 300; line-height: 1.2; margin-bottom: 2rem;">
+                "不等待，不依赖，<br><span style="color:var(--accent)">用 AI 二向箔，打击低效工作。</span>"
+            </p>
+            <ul class="bullet-list">
+                <li class="reveal reveal-stagger" contenteditable="true">使用 AI + IDE 自己构建本地工具</li>
+                <li class="reveal reveal-stagger" contenteditable="true">零工程资源占用，UX 自己掌握工具链路</li>
+                <li class="reveal reveal-stagger" contenteditable="true">一次性构建，长效自动化</li>
+            </ul>
+        </div>
+        <div class="slide-number">04</div>
+    </section>
+
+    <!-- Slide 5: Process -->
+    <section class="slide" id="slide-5">
+        <div class="header"><span>PROCESS</span><span>WORKFLOW</span></div>
+        <div class="slide-content" style="display: flex; flex-direction: column; justify-content: center; padding: 7vh 6vw 4vh; gap: 0;">
+            <h2 class="reveal" contenteditable="true" style="margin-bottom: 2.5rem;">4. 实现过程</h2>
+
+            <!-- 上半：3 STEP 横向卡片 + 箭头 -->
+            <div class="reveal" style="display: flex; align-items: stretch; gap: 0; margin-bottom: 3rem;">
+
+                <!-- STEP 01 -->
+                <div style="flex: 1; background: #f8f8f8; padding: 1.5rem; border-radius: 6px;">
+                    <span style="font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 2px; color: var(--accent);">STEP 01</span>
+                    <p contenteditable="true" style="font-weight: 700; font-size: 1.05rem; margin: 0.5rem 0 0.3rem;">定义规则</p>
+                    <p contenteditable="true" style="font-size: 0.8rem; color: #888; line-height: 1.5;">梳理 Unicode 唯一性判定规则，明确核心定义。</p>
+                </div>
+
+                <!-- 箭头 → -->
+                <div style="display: flex; align-items: center; padding: 0 0.75rem; flex-shrink: 0;">
+                    <svg width="28" height="16" viewBox="0 0 28 16" fill="none">
+                        <line x1="0" y1="8" x2="20" y2="8" stroke="#ff3300" stroke-width="2"/>
+                        <path d="M16 2 L24 8 L16 14" stroke="#ff3300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+
+                <!-- STEP 02 -->
+                <div style="flex: 1; background: #f8f8f8; padding: 1.5rem; border-radius: 6px;">
+                    <span style="font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 2px; color: var(--accent);">STEP 02</span>
+                    <p contenteditable="true" style="font-weight: 700; font-size: 1.05rem; margin: 0.5rem 0 0.3rem;">使用 AI</p>
+                    <p contenteditable="true" style="font-size: 0.8rem; color: #888; line-height: 1.5;">利用 Gemini 生成核心处理逻辑。</p>
+                </div>
+
+                <!-- 箭头 → -->
+                <div style="display: flex; align-items: center; padding: 0 0.75rem; flex-shrink: 0;">
+                    <svg width="28" height="16" viewBox="0 0 28 16" fill="none">
+                        <line x1="0" y1="8" x2="20" y2="8" stroke="#ff3300" stroke-width="2"/>
+                        <path d="M16 2 L24 8 L16 14" stroke="#ff3300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+
+                <!-- STEP 03 -->
+                <div style="flex: 1; background: #f8f8f8; padding: 1.5rem; border-radius: 6px;">
+                    <span style="font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 2px; color: var(--accent);">STEP 03</span>
+                    <p contenteditable="true" style="font-weight: 700; font-size: 1.05rem; margin: 0.5rem 0 0.3rem;">IDE 调试</p>
+                    <p contenteditable="true" style="font-size: 0.8rem; color: #888; line-height: 1.5;">在 Antigravity 完成工具搭建与封装。</p>
+                </div>
+            </div>
+
+            <!-- 下半：7步流程图（全宽） -->
+            <div class="reveal" style="border-top: 1px solid #eee; padding-top: 2rem;">
+                <p style="font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 2px; color: var(--accent); margin-bottom: 1.5rem;">实际执行流程 — 7 STEPS</p>
+
+                <div style="display: grid; grid-template-columns: repeat(7, 1fr); position: relative;">
+                    <div style="position: absolute; top: 1.1rem; left: 5%; right: 5%; height: 2px; background: linear-gradient(to right, var(--accent), #ff9900, var(--accent)); z-index: 0;"></div>
+
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">01</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">问题定义</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">明确目标</p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:#333; color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">02</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">确定方案</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">技术选型</p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:#333; color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">03</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">搭建框架</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">AI 生成逻辑</p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">04</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">最小闭环</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">端到端跑通</p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:#333; color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">05</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">边界检验</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">异常测试</p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:#333; color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">06</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">验收</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">对齐问题定义</p>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:center; position:relative; z-index:1;">
+                        <div style="width:2.2rem; height:2.2rem; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:0.65rem; font-weight:700; margin-bottom:0.6rem;">07</div>
+                        <p style="font-size:0.75rem; font-weight:700; text-align:center; margin-bottom:0.2rem;">交付材料</p>
+                        <p style="font-size:0.6rem; color:#aaa; text-align:center;">最终输出</p>
+                    </div>
+                </div>
+
+                <!-- 阶段标注 -->
+                <div style="display:grid; grid-template-columns: 3fr 1fr 2fr 1fr; border-top: 1px solid #eee; padding-top: 0.75rem; margin-top: 1.5rem; font-size: 0.65rem;">
+                    <div style="border-right: 1px dashed #ddd; padding-right: 0.75rem;">
+                        <span style="font-family:var(--font-display); color:var(--accent); letter-spacing:1px;">DEFINE</span>
+                        <span style="color:#bbb; margin-left:0.4rem;">问题 → 方案 → 框架</span>
+                    </div>
+                    <div style="padding: 0 0.75rem; border-right: 1px dashed #ddd;">
+                        <span style="font-family:var(--font-display); color:var(--accent); letter-spacing:1px;">BUILD</span>
+                    </div>
+                    <div style="padding: 0 0.75rem; border-right: 1px dashed #ddd;">
+                        <span style="font-family:var(--font-display); color:var(--accent); letter-spacing:1px;">VERIFY</span>
+                        <span style="color:#bbb; margin-left:0.4rem;">测试 → 验收</span>
+                    </div>
+                    <div style="padding-left: 0.75rem;">
+                        <span style="font-family:var(--font-display); color:var(--accent); letter-spacing:1px;">SHIP</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">05</div>
+    </section>
+    <!-- Slide 6: The Detection -->
+    <section class="slide" id="slide-6">
+        <div class="header"><span>CORE LOGIC</span><span>THE DETECTION</span></div>
+        <div class="slide-content" style="justify-content: flex-start; padding-top: 4vh;">
+            <h2 class="reveal" contenteditable="true" style="margin-bottom: 1.5rem;">版本 1.0</h2>
+            
+            <div class="reveal img-container" style="width: 100%; text-align: center; margin-bottom: 2.5rem;">
+                <img src="assets/version-1.png" alt="Logic 1.0" class="slide-image" style="max-height: 42vh; width: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.1);">
+                <div class="zoom-hint">点击查看详情</div>
+                <p style="margin-top: 1rem; color: var(--accent); font-family: var(--font-display); font-size: 0.75rem; letter-spacing: 1.5px; text-transform: uppercase;">Logic 1.0: Global Identification Report</p>
+            </div>
+
+            <div class="reveal-stagger" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; padding-top: 1rem;">
+                <div class="reveal" style="background: #f5f5f5; padding: 1.5rem; border-radius: 4px;">
+                    <p style="font-family: var(--font-display); color: var(--accent); font-size: 0.8rem; margin-bottom: 0.5rem;">01 / 思考</p>
+                    <p contenteditable="true" style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem;">定义“重复”</p>
+                    <p contenteditable="true" style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.4;">跨文件夹的 Unicode 相同即判定为冲突，这是规则的基石。</p>
+                </div>
+                <div class="reveal" style="background: #f5f5f5; padding: 1.5rem; border-radius: 4px;">
+                    <p style="font-family: var(--font-display); color: var(--accent); font-size: 0.8rem; margin-bottom: 0.5rem;">02 / 实现</p>
+                    <p contenteditable="true" style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem;">抓取与对比</p>
+                    <p contenteditable="true" style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.4;">遍历文件夹 &rarr; 抓取 (Name, Unicode, Time) &rarr; 建立哈希表。</p>
+                </div>
+                <div class="reveal" style="background: #f5f5f5; padding: 1.5rem; border-radius: 4px;">
+                    <p style="font-family: var(--font-display); color: var(--accent); font-size: 0.8rem; margin-bottom: 0.5rem;">03 / 原则</p>
+                    <p contenteditable="true" style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem;">数据敬畏心</p>
+                    <p contenteditable="true" style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.4;">机器仅负责识别，修改权交还人工复核。首版以安全为首要任务。</p>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">06</div>
+    </section>
+
+    <!-- Slide 7: The Safety Valve -->
+    <section class="slide" id="slide-7">
+        <div class="header"><span>STRATEGY</span><span>THE SAFETY VALVE</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">二、 设计师的边界感：12h 安全审计</h2>
+            <p class="reveal" style="font-family:var(--font-display); color:var(--accent); margin-bottom:1rem;">LOGIC 1.5: SAFETY AUDIT</p>
+            <div class="split-layout">
+                <div class="reveal" style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div class="img-container">
+                        <img src="assets/safety-warning.png" alt="Safety Warning" class="slide-image" style="max-height: 22vh;">
+                        <div class="zoom-hint">点击查看详情</div>
+                    </div>
+                    <div class="img-container">
+                        <img src="assets/risk-avoidance.png" alt="Risk Avoidance" class="slide-image" style="max-height: 22vh;">
+                        <div class="zoom-hint">点击查看详情</div>
+                    </div>
+                    <div style="border-left: 2px solid var(--accent); padding-left: 1rem; margin-top: 1rem;">
+                        <p style="color:var(--accent); font-weight:bold; font-size: 0.875rem;">业务痛点</p>
+                        <p contenteditable="true" style="font-size: 0.875rem;">老数据怕乱改（图标错位）；新数据改错（零成本修正）。</p>
+                    </div>
+                </div>
+                <div class="bullet-list">
+                    <li class="reveal" contenteditable="true">引入 12h 时间戳逻辑：冲突 A & B，若 A 在 12h 内产生则自动修复。</li>
+                    <li class="reveal" contenteditable="true">若两者皆为“老古董”，标记为 MANUAL。</li>
+                    <li class="reveal" contenteditable="true">设计思维：策略大于技术。体现了对业务上下游的理解。</li>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">07</div>
+    </section>
+
+    <!-- Slide 8: The Surgeon's Hand -->
+    <section class="slide" id="slide-8">
+        <div class="header"><span>UI INTERACTION</span><span>THE SURGEON'S HAND</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">三、 攻克 UI 的「深水区」：模拟真实交互</h2>
+            <p class="reveal subtitle" contenteditable="true" style="margin-top: -1rem; margin-bottom: 2rem; color: var(--accent); font-weight: 500; letter-spacing: 2px;">最小闭环 边界检验 验收</p>
+            <div class="split-layout" style="grid-template-columns: 35% 1fr; gap: 2rem;">
+                <div class="reveal" style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div class="img-container">
+                        <img src="assets/auto-fix-timeout.png" alt="Auto-fix Timeout" class="slide-image" style="max-height: 25vh;">
+                        <div class="zoom-hint">点击放大</div>
+                    </div>
+                    <div class="img-container">
+                        <img src="assets/fix-confirmation.png" alt="Fix Confirmation" class="slide-image" style="max-height: 25vh;">
+                        <div class="zoom-hint">点击放大</div>
+                    </div>
+                </div>
+                <div class="bullet-list">
+                    <li class="reveal">
+                        <div>
+                            <strong style="color:var(--accent)">精准空降 & 模拟真人</strong><br>
+                            从 Index 定位进化为 Text 定位，增加“自动导航”逻辑，防止页面布局偏移。
+                        </div>
+                    </li>
+                    <li class="reveal">
+                        <div>
+                            <strong style="color:var(--accent)">强制存盘策略</strong><br>
+                            解决回车无效痛点：引入 Enter + Blur（失去焦点）双重保险，确保数据落库。
+                        </div>
+                    </li>
+                    <li class="reveal" style="font-size: 0.9rem; opacity: 0.7; border-left: 2px dashed var(--accent);">
+                        <strong>Vibe Coding 经验:</strong> 利用现场截图指挥 AI 修复 UI 交互。典型的设计师视觉反馈回路。
+                    </li>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">08</div>
+    </section>
+
+    <!-- Slide 9: The Smart Brain -->
+    <section class="slide" id="slide-9">
+        <div class="header"><span>ALGORITHM</span><span>THE SMART BRAIN</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">四、 算法的进化：智能码位池管理</h2>
+            <div class="split-layout">
+                <ul class="bullet-list">
+                    <li class="reveal" contenteditable="true"><strong>白名单建立</strong>: 扫描全局 used_unicodes 建立屏蔽表。</li>
+                    <li class="reveal" contenteditable="true"><strong>倒序探测</strong>: 从 e999 开始，寻找第一个空闲码位。</li>
+                    <li class="reveal" contenteditable="true"><strong>自驱动进化</strong>: 无需人工干预该改哪个数，算法自动分配。</li>
+                </ul>
+                <div class="stat-box reveal" style="background:#f0f0f0; font-family:monospace; font-size: 0.85rem; padding: 1.5rem;">
+                    <p style="color:#0033cc"># 智能探测逻辑</p>
+                    <p>for i in range(0xe999, 0xe000, -1):</p>
+                    <p style="padding-left:1rem">new_code = hex(i).replace('0x', '')</p>
+                    <p style="padding-left:1rem">if new_code not in used_pool:</p>
+                    <p style="padding-left:2rem; color:#ff3300">return new_code</p>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">09</div>
+    </section>
+
+    <!-- Slide 10: The Command Center -->
+    <section class="slide" id="slide-10">
+        <div class="header"><span>FINAL DELIVERY</span><span>COMMAND CENTER</span></div>
+        <div class="slide-content" style="text-align: center; justify-content: flex-start; padding-top: 8vh;">
+            <h2 class="reveal" contenteditable="true">五、 终极交付：从“交互”到“指挥”</h2>
+            <p class="reveal" contenteditable="true" style="font-size: 1.25rem; margin-bottom: 2rem; font-weight: 300; opacity: 0.7;">效率与掌控感的终极平衡</p>
+            
+            <div class="reveal img-container" style="width: 100%; text-align: center; margin-bottom: 3rem;">
+                <img src="assets/final-delivery.png" alt="Final Delivery" class="slide-image" style="max-height: 40vh; cursor: zoom-in;">
+                <div class="zoom-hint">点击放大</div>
+            </div>
+
+            <div class="split-layout" style="text-align: left; gap: 2rem;">
+                <div class="reveal" style="background: #f9f9f9; padding: 1.5rem; border-left: 4px solid var(--accent);">
+                    <p style="font-weight:bold; color:var(--accent); font-family: var(--font-display);">/ [Y] 全自动模式</p>
+                    <p contenteditable="true" style="font-size: 0.9rem; margin-top: 0.5rem;">脚本连续作战，秒级处理百个冲突，追求极致交付效率。</p>
+                </div>
+                <div class="reveal" style="background: #f9f9f9; padding: 1.5rem; border-left: 4px solid var(--accent);">
+                    <p style="font-weight:bold; color:var(--accent); font-family: var(--font-display);">/ [I] 逐个确认模式</p>
+                    <p contenteditable="true" style="font-size: 0.9rem; margin-top: 0.5rem;">核心节点手动干预，人工复核每一个码位，确保 100% 安全。</p>
+                </div>
+            </div>
+            <p class="reveal" style="margin-top: 2rem; color: #999; font-size: 0.9rem;">FINAL SUMMARY: 扫描数 / 修正数 / 失败数</p>
+        </div>
+        <div class="slide-number">10</div>
+    </section>
+
+    <!-- Slide 11: Capabilities -->
+    <section class="slide" id="slide-11">
+        <div class="header"><span>CAPABILITIES</span><span>TOOL POWER</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">5. 工具能力</h2>
+            <div class="grid" style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 2rem;">
+                <div class="stat-box reveal">
+                    <h3 contenteditable="true">自动扫描</h3>
+                    <p contenteditable="true">一键解析所有 .json / .css 图标配置文件</p>
+                </div>
+                <div class="stat-box reveal">
+                    <h3 contenteditable="true">冲突检测</h3>
+                    <p contenteditable="true">秒级发现跨目录的重复 Unicode 占用</p>
+                </div>
+                <div class="stat-box reveal">
+                    <h3 contenteditable="true">智能修正</h3>
+                    <p contenteditable="true">自动计算下一个可用 ID，避免人为错误。</p>
+                </div>
+                <div class="stat-box reveal">
+                    <h3 contenteditable="true">批量修改</h3>
+                    <p contenteditable="true">无需手动打开文件，全自动化覆写更新</p>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">11</div>
+    </section>
+
+    <!-- Slide 12: Comparison -->
+    <section class="slide" id="slide-12">
+        <div class="header"><span>COMPARISON</span><span>IMPACT</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">6. 效果对比</h2>
+            <div class="split-layout">
+                <div class="stat-box reveal" style="text-align: center;">
+                    <p contenteditable="true">手动维护</p>
+                    <div class="stat-value" contenteditable="true">10MIN</div>
+                    <p contenteditable="true">且容易出错</p>
+                </div>
+                <div class="stat-box reveal" style="text-align: center; border-color: var(--accent);">
+                    <p contenteditable="true">AI 自动化工具</p>
+                    <div class="stat-value" contenteditable="true" style="color: var(--accent);">10SEC</div>
+                    <p contenteditable="true">0 错误率</p>
+                </div>
+            </div>
+        </div>
+        <div class="slide-number">12</div>
+    </section>
+
+    <!-- Slide 13: Demo -->
+    <section class="slide" id="slide-13">
+        <div class="header"><span>DEMO</span><span>LIVE VIEW</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">7. Demo：工具运行</h2>
+            <div class="stat-box reveal" style="background:#000; color: #0f0; font-family: monospace; padding: 4rem; text-align: left;">
+                <p>> python3 scan_unicodes.py</p>
+                <p>Scanning directory: /icons/...</p>
+                <p style="color:yellow">Found duplicate: U+E001 in font-a.css and font-b.css</p>
+                <p>> Auto-fixing...</p>
+                <p style="color:var(--accent)">Success: Updated font-b.css with U+E042</p>
+                <p>> Done. Total time: 0.8s</p>
+            </div>
+        </div>
+        <div class="slide-number">13</div>
+    </section>
+
+    <!-- Slide 14: Value -->
+    <section class="slide" id="slide-14">
+        <div class="header"><span>CORE VALUE</span><span>DESIGNER AS ENGINEER</span></div>
+        <div class="slide-content">
+            <h2 class="reveal" contenteditable="true">8. 核心价值</h2>
+            <ul class="bullet-list">
+                <li class="reveal reveal-stagger" contenteditable="true">
+                    <div>
+                        <strong style="font-size: 1.5rem;">UX 不只是设计界面</strong><br>
+                        我们也可以设计「工具」和「工作流」。
+                    </div>
+                </li>
+                <li class="reveal reveal-stagger" contenteditable="true">
+                    <div>
+                        <strong style="font-size: 1.5rem;">AI 赋能工程化</strong><br>
+                        AI 极大地降低了代码门槛，让设计师通过「自然语言」掌握开发能力。
+                    </div>
+                </li>
+                <li class="reveal reveal-stagger" contenteditable="true">
+                    <div>
+                        <strong style="font-size: 1.5rem;">高效即自由</strong><br>
+                        摆脱重复性低价值劳动，专注于更高层的设计逻辑。
+                    </div>
+                </li>
+            </ul>
+        </div>
+        <div class="slide-number">14</div>
+    </section>
+
+    <!-- Slide 15: Methodology -->
+    <section class="slide" id="slide-15">
+        <div class="header"><span>METHODOLOGY</span><span>THE END</span></div>
+        <div class="slide-content" style="text-align: center;">
+            <div class="red-dot" style="margin-bottom: 2rem; margin-right:0;"></div>
+            <h2 class="reveal" contenteditable="true">9. 方法论</h2>
+            <p class="reveal" contenteditable="true" style="font-size: 2rem; border: 2px solid var(--text-primary); display: inline-block; padding: 2rem;">
+                找重复低价值工作 &rarr; 抽象规则 &rarr; 用 AI 实现
+            </p>
+            <p class="reveal reveal-stagger" style="margin-top: 4rem; opacity: 0.5;">
+                THANK YOU FOR YOUR TIME
+            </p>
+        </div>
+        <div class="slide-number">15</div>
+    </section>
+
+    <script>
+        class SlidePresentation {
+            constructor() {
+                this.slides = document.querySelectorAll('.slide');
+                this.currentSlide = 0;
+                this.isScrolling = false;
+                this.progress = document.querySelector('.progress');
+                this.editToggle = document.getElementById('editToggle');
+                this.isEditing = false;
+
+                this.init();
+            }
+
+            init() {
+                this.setupIntersectionObserver();
+                this.setupNavigation();
+                this.setupEditMode();
+                this.setupLightbox();
+                this.updateProgress();
+            }
+
+            setupLightbox() {
+                const overlay = document.createElement('div');
+                overlay.className = 'lightbox-overlay';
+                overlay.innerHTML = '<img src="" alt="Zoomed view">';
+                document.body.appendChild(overlay);
+
+                const zoomImg = overlay.querySelector('img');
+
+                document.querySelectorAll('.slide-image').forEach(img => {
+                    img.addEventListener('click', (e) => {
+                        if (this.isEditing) return;
+                        zoomImg.src = img.src;
+                        overlay.classList.add('active');
+                    });
+                });
+
+                overlay.addEventListener('click', () => overlay.classList.remove('active'));
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') overlay.classList.remove('active');
+                });
+            }
+
+            setupIntersectionObserver() {
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('active');
+                            const index = Array.from(this.slides).indexOf(entry.target);
+                            this.currentSlide = index;
+                            this.updateProgress();
+                        }
+                    });
+                }, { threshold: 0.5 });
+
+                this.slides.forEach(slide => observer.observe(slide));
+            }
+
+            setupNavigation() {
+                // Keyboard
+                document.addEventListener('keydown', (e) => {
+                    if (this.isEditing && e.target.hasAttribute('contenteditable')) return;
+
+                    if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'ArrowRight') {
+                        this.navigate(1);
+                    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                        this.navigate(-1);
+                    } else if (e.key.toLowerCase() === 'e') {
+                        this.toggleEditMode();
+                    }
+                });
+
+                // Wheel
+                window.addEventListener('wheel', (e) => {
+                    if (this.isScrolling) return;
+                    this.isScrolling = true;
+                    setTimeout(() => this.isScrolling = false, 1000);
+                }, { passive: true });
+            }
+
+            navigate(dir) {
+                const target = this.currentSlide + dir;
+                if (target >= 0 && target < this.slides.length) {
+                    this.slides[target].scrollIntoView({ behavior: 'smooth' });
+                }
+            }
+
+            updateProgress() {
+                const p = ((this.currentSlide + 1) / this.slides.length) * 100;
+                this.progress.style.width = p + '%';
+            }
+
+            setupEditMode() {
+                const hotzone = document.querySelector('.edit-hotzone');
+                let hideTimeout;
+
+                const show = () => { clearTimeout(hideTimeout); this.editToggle.classList.add('show'); };
+                const hide = () => { hideTimeout = setTimeout(() => { if(!this.isEditing) this.editToggle.classList.remove('show'); }, 400); };
+
+                hotzone.addEventListener('mouseenter', show);
+                hotzone.addEventListener('mouseleave', hide);
+                this.editToggle.addEventListener('mouseenter', show);
+                this.editToggle.addEventListener('mouseleave', hide);
+
+                this.editToggle.addEventListener('click', () => this.toggleEditMode());
+                hotzone.addEventListener('click', () => this.toggleEditMode());
+
+                // Version-based cache invalidation — bump this string whenever HTML content changes
+                const CACHE_VERSION = '20260416-v14';
+                if (localStorage.getItem('vibe-coding-version') !== CACHE_VERSION) {
+                    Object.keys(localStorage)
+                        .filter(k => k.startsWith('vibe-coding-'))
+                        .forEach(k => localStorage.removeItem(k));
+                    localStorage.setItem('vibe-coding-version', CACHE_VERSION);
+                }
+
+                // Auto-save to localStorage
+                document.querySelectorAll('[contenteditable]').forEach(el => {
+                    const id = el.closest('section').id + '-' + Array.from(el.parentElement.children).indexOf(el);
+                    const saved = localStorage.getItem('vibe-coding-' + id);
+                    if (saved) el.innerHTML = saved;
+
+                    el.addEventListener('input', () => {
+                        localStorage.setItem('vibe-coding-' + id, el.innerHTML);
+                    });
+                });
+            }
+
+            toggleEditMode() {
+                this.isEditing = !this.isEditing;
+                this.editToggle.classList.toggle('active', this.isEditing);
+                document.querySelectorAll('[contenteditable]').forEach(el => {
+                    el.contentEditable = this.isEditing;
+                });
+                if (this.isEditing) {
+                    console.log('Edit mode activated. Changes auto-save to localStorage.');
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            new SlidePresentation();
+        });
+    </script>
+</body>
+</html>
